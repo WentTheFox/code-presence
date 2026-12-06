@@ -37,12 +37,14 @@ function log(...parts) {
   } catch {}
 }
 
-// OpenCode reports input, output, reasoning, and cache tokens separately. Keep the
-// bridge's in/out pair additive so the aggregate total matches OpenCode's own total.
+// OpenCode reports input, output, reasoning, and cache tokens separately. A cached
+// prefix is re-read on every turn, so counting cache reads makes a long session look
+// like hundreds of millions of tokens. Keep only what was genuinely processed: new
+// input plus cache writes, and output plus reasoning.
 function tokenPair(tokens) {
   if (!tokens) return null;
   const cache = tokens.cache || {};
-  const input = (tokens.input || 0) + (cache.read || 0) + (cache.write || 0);
+  const input = (tokens.input || 0) + (cache.write || 0);
   const output = (tokens.output || 0) + (tokens.reasoning || 0);
   return { in: input, out: output, total: input + output };
 }
@@ -67,6 +69,7 @@ class OpenCodePresence {
     this.lastRefresh = new Map();
     this.modelCache = new Map();
     this.ignored = new Set();
+    this.refreshErrors = new Map();
   }
 
   key(sessionID) {
@@ -227,16 +230,28 @@ class OpenCodePresence {
     return promise;
   }
 
+  // session.get can fail while OpenCode reloads plugins, and OpenCode 2.4.4 fails here
+  // for every session (fixed in 2.4.5). Log the first failure per session and message
+  // so it stays diagnosable without flooding the log on every tool call.
+  noteRefreshFailure(sessionID, err) {
+    const message = String((err && err.message) || err);
+    if (this.refreshErrors.get(sessionID) === message) return;
+    this.refreshErrors.set(sessionID, message);
+    log(`refresh ${sessionID}: session.get failed:`, message);
+  }
+
   async doRefresh(sessionID) {
     let info;
     try {
       info = await this.ctx.session.get({ sessionID });
-    } catch {
-      // Plugin reloads can leave a context where session.get is unavailable. Activity
+    } catch (err) {
+      // A plugin reload can leave a context where session.get is unavailable. Activity
       // writes and the daemon's orphan timer still keep the presence correct.
+      this.noteRefreshFailure(sessionID, err);
       return;
     }
     if (!info || this.ignored.has(sessionID)) return;
+    this.refreshErrors.delete(sessionID);
 
     if (this.isStaleInfo(info)) {
       this.cleanup(sessionID);

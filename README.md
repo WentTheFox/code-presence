@@ -83,6 +83,11 @@ The model line is each client's own display name. For Claude Code it tracks the
 selected model including context-tier variants like `Opus 5 (1M context)`. For
 OpenCode it uses the model name from OpenCode's model list.
 
+The token count is what the client processed: input, output, reasoning and cache
+writes. OpenCode's cache *reads* are left out, because a cached prefix is re-read
+on every turn and would otherwise make a long session show hundreds of millions
+of tokens.
+
 ### Images
 
 By default the large image is the **client** (Claude Code or OpenCode) and the
@@ -374,6 +379,13 @@ rather than using `process.execPath` (which would be the OpenCode binary).
 - Re-run `code-presence setup` if you moved Node or the package, or switched
   Node versions; the generated plugin embeds both absolute paths
 - Check `~/.local/share/opencode/log/opencode.log` for plugin load errors
+
+**Presence shows `0 tokens` and the model line says `OpenCode`:**
+OpenCode 2.4.4 has a broken plugin API: `session.get` and `event.subscribe`
+throw `TypeError: f.startsWith is not a function`, so the plugin cannot read
+tokens or the model. Update OpenCode (2.4.5 fixes it) and reload the plugin.
+`code-presence status` shows `0 in / 0 out` and the detailed error is in the
+bridge's `opencode-plugin.log`.
 
 **StatusLine broken after install:**
 ```bash

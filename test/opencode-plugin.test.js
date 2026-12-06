@@ -45,10 +45,10 @@ test('install and remove only touch our generated plugin', () => {
   }
 });
 
-test('token accounting includes reasoning and cache tokens', () => {
+test('token accounting includes reasoning and cache writes but not cache reads', () => {
   assert.deepStrictEqual(
     tokenPair({ input: 100, output: 20, reasoning: 5, cache: { read: 10, write: 2 } }),
-    { in: 112, out: 25, total: 137 },
+    { in: 102, out: 25, total: 127 },
   );
   assert.strictEqual(tokenPair(null), null);
 });
@@ -111,7 +111,7 @@ test('writes the shared bridge format for an OpenCode session', async () => {
     assert.strictEqual(data.model_id, 'deepseek-v4');
     assert.strictEqual(data.model_provider, 'opencode');
     assert.strictEqual(data.version, '2.4.4');
-    assert.deepStrictEqual(data.tokens, { in: 112, out: 25, total: 137 });
+    assert.deepStrictEqual(data.tokens, { in: 102, out: 25, total: 127 });
     assert.strictEqual(data.session_start, 1_800_000_000_000);
 
     presence.cleanup(sessionID);

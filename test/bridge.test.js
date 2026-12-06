@@ -29,6 +29,26 @@ test('readAllSessions exposes the bridge key, not just session_id', () => {
   assert.strictEqual(bridge.read(key), null);
 });
 
+test('a failed atomic rename still records the update', () => {
+  const id = `test-rename-${crypto.randomUUID()}`;
+  const key = config.bridgeKey('opencode', id);
+  const originalRename = fs.renameSync;
+  try {
+    bridge.write(key, { session_id: id, client: 'opencode', activity: { status: 'idle' } });
+    // Windows refuses the rename when another writer briefly holds the target open.
+    fs.renameSync = () => {
+      const err = new Error('EPERM: operation not permitted');
+      err.code = 'EPERM';
+      throw err;
+    };
+    bridge.write(key, { activity: { status: 'coding' } });
+    assert.strictEqual(bridge.read(key).activity.status, 'coding');
+  } finally {
+    fs.renameSync = originalRename;
+    bridge.remove(key);
+  }
+});
+
 test('a daemon on one session does not delete another session', () => {
   // keyOf is what the daemon uses to decide which bridge file belongs to it.
   const a = { _key: 'a', session_id: 'a' };

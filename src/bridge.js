@@ -24,9 +24,18 @@ function write(key, partialData) {
     merged.activity = { ...existing.activity, ...partialData.activity };
   }
 
+  const serialized = JSON.stringify(merged, null, 2);
   try {
-    fs.writeFileSync(tmpPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
-    fs.renameSync(tmpPath, filePath);
+    fs.writeFileSync(tmpPath, serialized, { mode: 0o600 });
+    try {
+      fs.renameSync(tmpPath, filePath);
+    } catch {
+      // Windows can refuse to replace a file another process briefly has open (EPERM).
+      // Writing in place still records the update; readers already tolerate a partial
+      // file by starting from an empty object.
+      fs.writeFileSync(filePath, serialized, { mode: 0o600 });
+      try { fs.unlinkSync(tmpPath); } catch {}
+    }
   } catch (err) {
     try { fs.unlinkSync(tmpPath); } catch {}
     throw err;
