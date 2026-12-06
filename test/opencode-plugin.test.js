@@ -4,9 +4,10 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const config = require('../src/config');
 const bridge = require('../src/bridge');
-const { install, remove, isInstalled, isCurrent, getPluginSource, pluginFile, resolveNodePath } = require('../src/opencode/install');
+const { install, remove, isInstalled, isCurrent, getPluginSource, isWithinRoot, pluginFile, resolveNodePath } = require('../src/opencode/install');
 const { OpenCodePresence, tokenPair, prettyModel } = require('../src/opencode/plugin');
 
 test('generated plugin points at this package and Node', () => {
@@ -15,7 +16,60 @@ test('generated plugin points at this package and Node', () => {
   assert.match(source, /createRequire/);
   assert.match(source, /plugin\.js/);
   assert.match(source, /\/bin\/node/);
+  assert.match(source, /isWithinRoot/);
   assert.ok(fs.existsSync(resolveNodePath()));
+});
+
+test('module eviction never leaves the package directory', () => {
+  assert.strictEqual(isWithinRoot('D:\\repo\\src', 'D:\\repo\\src\\opencode\\plugin.js'), true);
+  assert.strictEqual(isWithinRoot('D:\\repo\\src', 'D:\\repo\\src-old\\plugin.js'), false);
+  assert.strictEqual(isWithinRoot('/repo/src', '/repo/src/plugin.js'), true);
+  assert.strictEqual(isWithinRoot('/repo/src', '/repo/src-old/plugin.js'), false);
+  // Different Windows drives make path.relative return an absolute path.
+  assert.strictEqual(
+    isWithinRoot('D:\\repo\\src', 'C:\\Users\\x\\.config\\opencode\\node_modules\\effect\\index.js', path.win32),
+    false,
+  );
+  assert.strictEqual(
+    isWithinRoot('D:\\repo\\src', 'B:\\~BUN\\root\\chunk-v51vd8ab.js', path.win32),
+    false,
+  );
+});
+
+test('generated shim evicts its own modules and nothing else', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'code-presence-shim-'));
+  const packageRoot = path.join(root, 'package');
+  let insideKey;
+  let outsideKey;
+  try {
+    const moduleFile = path.join(packageRoot, 'src', 'opencode', 'plugin.js');
+    fs.mkdirSync(path.dirname(moduleFile), { recursive: true });
+    fs.writeFileSync(moduleFile, "exports.createPlugin = () => ({ id: 'fake', setup: async () => false });\n");
+    const inside = path.join(packageRoot, 'src', 'helper.js');
+    fs.writeFileSync(inside, 'module.exports = { inside: true };\n');
+    const outside = path.join(root, 'other.js');
+    fs.writeFileSync(outside, 'module.exports = { outside: true };\n');
+
+    insideKey = require.resolve(inside);
+    outsideKey = require.resolve(outside);
+    require(inside);
+    require(outside);
+    assert.ok(require.cache[insideKey]);
+    assert.ok(require.cache[outsideKey]);
+
+    const shim = path.join(root, 'shim', 'index.mjs');
+    fs.mkdirSync(path.dirname(shim), { recursive: true });
+    fs.writeFileSync(shim, getPluginSource({ packageRoot, nodePath: process.execPath }));
+
+    const mod = await import(pathToFileURL(shim).href);
+    assert.strictEqual(mod.default.id, 'fake');
+    assert.strictEqual(require.cache[insideKey], undefined);
+    assert.ok(require.cache[outsideKey]);
+  } finally {
+    delete require.cache[insideKey];
+    delete require.cache[outsideKey];
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('install and remove only touch our generated plugin', () => {

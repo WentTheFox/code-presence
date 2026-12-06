@@ -23,6 +23,16 @@ function pluginFile(configDir = config.OPENCODE_CONFIG_DIR) {
   return path.join(pluginDir(configDir), 'index.js');
 }
 
+// True only for a real file inside `root`. `path.relative` returns an absolute path when
+// the two paths live on different Windows drives, so the result has to be checked with
+// isAbsolute as well; otherwise a repo on D: makes every module loaded from B:/~BUN or C:
+// look like it is "inside" the repo.
+function isWithinRoot(root, file, pathImpl = path) {
+  if (!pathImpl.isAbsolute(file)) return false;
+  const rel = pathImpl.relative(root, file);
+  return rel !== '' && !rel.startsWith('..') && !pathImpl.isAbsolute(rel);
+}
+
 // The plugin file only has to locate this package and the Node binary. Keeping both
 // absolute mirrors how Claude Code hook commands embed the install path: re-running
 // setup repairs a moved package or a switched Node version.
@@ -38,9 +48,14 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const srcRoot = ${JSON.stringify(srcRoot)};
+// Only evict this package's own modules so a plugin reload picks up edited files. Anything
+// else in require.cache belongs to OpenCode or another plugin: evicting those loads a
+// second copy of shared libraries (Effect, the provider stream parser), after which every
+// model response fails with "Invalid <provider>/chat-completions stream event".
+const isWithinRoot = ${isWithinRoot.toString()};
 try {
   for (const id of Object.keys(require.cache)) {
-    if (!path.relative(srcRoot, id).startsWith('..')) delete require.cache[id];
+    if (isWithinRoot(srcRoot, id)) delete require.cache[id];
   }
 } catch {}
 
@@ -125,6 +140,7 @@ module.exports = {
   pluginDir,
   pluginFile,
   getPluginSource,
+  isWithinRoot,
   isInstalled,
   isCurrent,
   install,
