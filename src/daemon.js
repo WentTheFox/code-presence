@@ -6,8 +6,10 @@ const bridge = require('./bridge');
 const DiscordPresence = require('./discord');
 const { isBlocked } = require('./blocklist');
 const repo = require('./repo');
-const { summarize, buildPresence } = require('./presence');
+const { summarize, buildPresence, modelFamily } = require('./presence');
 const { getServer, exchange } = require('./sync');
+const { readUsage } = require('./opencode/usage');
+const { detectWorkspace } = require('./workspace');
 
 const key = process.argv[2];
 if (!key) {
@@ -71,13 +73,48 @@ function isVisible(session) {
   return !isBlocked([ws.dir, ws.root], config.getBlocklist());
 }
 
+// Workspaces do not change during a daemon's lifetime, so resolve each directory once.
+const workspaces = new Map();
+function workspaceFor(dir) {
+  if (!workspaces.has(dir)) workspaces.set(dir, detectWorkspace(dir));
+  return workspaces.get(dir);
+}
+
 // What may be shown (and sent to the server) about a session. The GitHub URL is only
 // included if the project is visible and the repo is public.
 async function summary(session) {
-  const visible = isVisible(session);
-  const url = visible && session.workspace.remote;
+  let current = session;
+  let usage = null;
+
+  // OpenCode's plugin API does not always hand over session usage (2.4.4 fails for every
+  // call; 2.4.5's service can fail while a turn is running). Its database is local and
+  // authoritative, so fill in whatever the bridge is missing from there.
+  if (session.client === 'opencode') {
+    usage = readUsage(session.session_id);
+    if (usage && !session.workspace?.project && usage.directory) {
+      current = { ...session, workspace: workspaceFor(usage.directory) };
+    }
+  }
+
+  const visible = isVisible(current);
+  const url = visible && current.workspace.remote;
   const repoUrl = url && (await repo.isPublic(url)) ? url : null;
-  return summarize(session, { visible, repoUrl });
+  const data = summarize(current, { visible, repoUrl });
+
+  if (usage) {
+    data.tokensIn = Math.max(data.tokensIn, usage.tokens.in);
+    data.tokensOut = Math.max(data.tokensOut, usage.tokens.out);
+    if (!data.model && usage.model) {
+      data.model = usage.model;
+      data.modelFamily = modelFamily({
+        model: usage.model,
+        model_id: usage.modelId,
+        model_provider: usage.modelProvider,
+      });
+    }
+  }
+
+  return data;
 }
 
 function resetOrphanTimer() {

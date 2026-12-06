@@ -381,11 +381,12 @@ rather than using `process.execPath` (which would be the OpenCode binary).
 - Check `~/.local/share/opencode/log/opencode.log` for plugin load errors
 
 **Presence shows `0 tokens` and the model line says `OpenCode`:**
-OpenCode 2.4.4 has a broken plugin API: `session.get` and `event.subscribe`
-throw `TypeError: f.startsWith is not a function`, so the plugin cannot read
-tokens or the model. Update OpenCode (2.4.5 fixes it) and reload the plugin.
-`code-presence status` shows `0 in / 0 out` and the detailed error is in the
-bridge's `opencode-plugin.log`.
+OpenCode's plugin API can fail to deliver session usage (`session.get` and
+`event.subscribe` throw `TypeError: ...startsWith is not a function` in 2.4.4,
+and 2.4.5's service mode can hit it during a turn). The plugin cannot read
+tokens or the model then. code-presence falls back to OpenCode's local database
+for tokens, model and project, so no extra setup is needed; the detailed error
+is in the bridge's `opencode-plugin.log`.
 
 **StatusLine broken after install:**
 ```bash

@@ -50,6 +50,7 @@ function showStatus() {
   const config = require('../src/config');
   const opencode = require('../src/opencode/install');
   const { clientLabel } = require('../src/presence');
+  const { readUsage } = require('../src/opencode/usage');
 
   console.log(`${config.APP_NAME} status\n`);
 
@@ -94,12 +95,23 @@ function showStatus() {
         const data = JSON.parse(fs.readFileSync(path.join(config.BRIDGE_DIR, sessionFile), 'utf8'));
         const project = data.workspace?.project || 'unknown';
         const status = data.activity?.status || 'unknown';
-        const model = data.model || 'unknown';
-        console.log(`\n  [${clientLabel(data.client)}] ${project} | ${model} | ${status}`);
-        if (data.tokens) {
-          console.log(`    Tokens: ${data.tokens.in} in / ${data.tokens.out} out`);
-          totalTokensIn += data.tokens.in || 0;
-          totalTokensOut += data.tokens.out || 0;
+
+        // OpenCode's plugin API can fail to deliver usage; its local database still has it.
+        let tokens = data.tokens;
+        let model = data.model;
+        if (data.client === 'opencode') {
+          const usage = readUsage(data.session_id);
+          if (usage) {
+            tokens = tokens || usage.tokens;
+            model = model || usage.model;
+          }
+        }
+
+        console.log(`\n  [${clientLabel(data.client)}] ${project} | ${model || 'unknown'} | ${status}`);
+        if (tokens) {
+          console.log(`    Tokens: ${tokens.in} in / ${tokens.out} out`);
+          totalTokensIn += tokens.in || 0;
+          totalTokensOut += tokens.out || 0;
         }
       } catch {}
     }
