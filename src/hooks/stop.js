@@ -23,8 +23,14 @@ async function main() {
 
     const config = require('../config');
     const bridge = require('../bridge');
+    const transcript = require('../transcript');
     const key = config.bridgeKey('claude', sessionId);
-    bridge.write(key, {
+
+    // The daemon drops the bridge file after a long idle period, so recover the real start
+    // from the transcript instead of restarting the timer when the turn ends.
+    const start = transcript.resolveStart(bridge.read(key)?.session_start, input.transcript_path);
+
+    const data = {
       session_id: sessionId,
       client: 'claude',
       timestamp: Math.floor(Date.now() / 1000),
@@ -34,7 +40,10 @@ async function main() {
         tool: null,
         updated_at: Math.floor(Date.now() / 1000),
       },
-    });
+    };
+    if (start) data.session_start = start;
+
+    bridge.write(key, data);
     bridge.ensureDaemon(key, input.cwd); // [patch]
   } catch {
     // Never break Claude Code

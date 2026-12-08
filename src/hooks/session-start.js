@@ -25,12 +25,18 @@ async function main() {
 
     const config = require('../config');
     const bridge = require('../bridge');
+    const transcript = require('../transcript');
     const key = config.bridgeKey('claude', sessionId);
+
+    // SessionStart also fires for resume and after every compaction, so the current time is
+    // not the session's start. Keep what is already recorded, else ask the transcript.
+    const start = transcript.resolveStart(bridge.read(key)?.session_start, input.transcript_path)
+      || Date.now();
 
     bridge.write(key, {
       session_id: sessionId,
       client: 'claude',
-      session_start: Date.now(),
+      session_start: start,
       timestamp: Math.floor(Date.now() / 1000),
       workspace: detectWorkspace(cwd),
       activity: {

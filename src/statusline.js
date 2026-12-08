@@ -21,10 +21,11 @@ async function main() {
 
     const input = JSON.parse(raw);
     const sessionId = input.session_id;
+    const config = require('./config');
 
     if (sessionId) {
       const bridge = require('./bridge');
-      const config = require('./config');
+      const transcript = require('./transcript');
       const key = config.bridgeKey('claude', sessionId);
 
       const bridgeData = {
@@ -32,6 +33,13 @@ async function main() {
         client: 'claude',
         timestamp: Math.floor(Date.now() / 1000),
       };
+
+      // The statusline also runs after an idle cleanup removed the bridge file. Restoring the
+      // start here keeps the elapsed timer right when the next event is a render, not a hook.
+      if (!bridge.read(key)?.session_start) {
+        const start = transcript.sessionStart(input.transcript_path);
+        if (start) bridgeData.session_start = start;
+      }
 
       // Model info
       const modelId = input.model?.id || '';
