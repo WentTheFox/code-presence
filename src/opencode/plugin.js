@@ -184,7 +184,7 @@ class OpenCodePresence {
   // A quick synchronous write so Discord updates during a tool call; the async refresh
   // fills in project, model, and token details once.
   activity(sessionID, status, detail, tool = null) {
-    if (this.ignored.has(sessionID)) return;
+    if (this.ignored.has(sessionID) || !config.isEnabled()) return;
     const known = this.sessions.get(sessionID) || {};
     const now = Math.floor(Date.now() / 1000);
     const data = {
@@ -206,7 +206,7 @@ class OpenCodePresence {
   }
 
   write(sessionID, partial) {
-    if (this.ignored.has(sessionID)) return;
+    if (this.ignored.has(sessionID) || !config.isEnabled()) return;
     bridge.write(this.key(sessionID), {
       session_id: sessionID,
       client: 'opencode',
@@ -241,6 +241,7 @@ class OpenCodePresence {
   }
 
   async doRefresh(sessionID) {
+    if (!config.isEnabled()) return;
     let info;
     try {
       info = await this.ctx.session.get({ sessionID });
@@ -294,7 +295,7 @@ class OpenCodePresence {
     }
     if (tokens) data.tokens = tokens;
 
-    if (this.ignored.has(sessionID)) return;
+    if (this.ignored.has(sessionID) || !config.isEnabled()) return;
     bridge.write(this.key(sessionID), data);
     bridge.ensureDaemon(this.key(sessionID), cwd, { nodePath: this.nodePath });
   }

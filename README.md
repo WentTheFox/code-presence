@@ -240,10 +240,38 @@ settings apply to daemons started afterwards.
 | `code-presence setup --opencode-only` | OpenCode only |
 | `code-presence uninstall` | Remove everything and restore original settings |
 | `code-presence status` | Show hook/plugin status, active sessions, diagnostics |
+| `code-presence off` | Hide the presence until `on` (e.g. while testing another RPC app) |
+| `code-presence on` | Show it again |
 | `code-presence --version` | Show version |
 | `code-presence --help` | Show help |
 
 `claude-presence` is kept as an alias for the same commands.
+
+## Turning It Off Temporarily
+
+Discord shows one activity per account, and whichever client set one last wins. If
+you're building another app that uses rich presence, give it the stage without
+uninstalling anything:
+
+```bash
+code-presence off
+```
+
+This writes `"enabled": false` to `~/.config/code-presence/code-presence.json`,
+stops the running daemons (disconnecting is what clears the activity we set) and
+drops their bridge files. The Claude Code hooks and the OpenCode plugin stay
+silent, so the other app owns Discord. `code-presence status` says
+`Rich presence: disabled` while it's off.
+
+```bash
+code-presence on
+```
+
+restores it; the next Claude Code or OpenCode event shows the presence again.
+
+To silence a single shell instead of the whole install, set
+`CODE_PRESENCE_DISABLE=1` (for example `CODE_PRESENCE_DISABLE=1 claude`). Nothing
+is written to the config that way, so other sessions keep showing their presence.
 
 ## How It Works
 

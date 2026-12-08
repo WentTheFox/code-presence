@@ -186,6 +186,10 @@ function run(options = {}) {
 
   console.log('\nSetup complete!\n');
 
+  if (!config.isEnabled()) {
+    console.log('Rich presence is currently disabled; run `code-presence on` to show it.\n');
+  }
+
   // Check if Client ID is configured
   if (config.DISCORD_CLIENT_ID === 'YOUR_CLIENT_ID') {
     console.log('IMPORTANT: You need to set your Discord Application Client ID.');

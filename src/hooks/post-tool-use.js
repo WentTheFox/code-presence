@@ -60,6 +60,7 @@ async function main() {
     if (!sessionId || !toolName) return;
 
     const config = require('../config');
+    if (!config.isEnabled()) return;
     const bridge = require('../bridge');
     const transcript = require('../transcript');
     const key = config.bridgeKey('claude', sessionId);

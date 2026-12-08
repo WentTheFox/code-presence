@@ -14,6 +14,8 @@ Commands:
   setup       Install hooks/plugin for Claude Code and OpenCode
   uninstall   Remove hooks/plugin and restore original settings
   status      Show current presence status
+  off         Hide rich presence until "on" (e.g. while testing another RPC app)
+  on          Show rich presence again
 
 Setup options:
   --claude-only    Only install Claude Code hooks
@@ -29,6 +31,8 @@ Options:
 Examples:
   code-presence setup               # Install for detected clients
   code-presence setup --all         # Install for both
+  code-presence off                 # Hide presence (e.g. testing another RPC app)
+  code-presence on                  # Show presence again
   code-presence uninstall           # Remove completely
   code-presence status              # Check if it's working
 `);
@@ -53,6 +57,8 @@ function showStatus() {
   const { readUsage } = require('../src/opencode/usage');
 
   console.log(`${config.APP_NAME} status\n`);
+
+  console.log(`  Rich presence: ${config.isEnabled() ? 'enabled' : 'disabled'}`);
 
   // Claude Code settings.json
   let settings = {};
@@ -140,6 +146,12 @@ switch (command) {
     break;
   case 'status':
     showStatus();
+    break;
+  case 'off':
+    require('../src/cli/toggle').run(false);
+    break;
+  case 'on':
+    require('../src/cli/toggle').run(true);
     break;
   case '--version':
     console.log(require('../package.json').version);

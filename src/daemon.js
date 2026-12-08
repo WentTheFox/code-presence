@@ -16,6 +16,9 @@ if (!key) {
   process.exit(1);
 }
 
+// Disabled with `code-presence off`: stay out of Discord until a later event finds it on.
+if (!config.isEnabled()) process.exit(0);
+
 // [patch] Exit if another live daemon already owns this session
 {
   const other = bridge.readPid(key);
@@ -135,6 +138,8 @@ let lastSent = null;
 let syncTimer = null;
 
 async function render() {
+  // A pause can land between events; never re-assert the presence while it is off.
+  if (!config.isEnabled()) return;
   const presence = buildPresence([[...localSessions, ...remote.same], ...remote.others], {
     imageMode: config.getImageMode(),
   });

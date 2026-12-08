@@ -23,7 +23,8 @@ async function main() {
     const sessionId = input.session_id;
     const config = require('./config');
 
-    if (sessionId) {
+    // `code-presence off` skips the bridge write but still chains to the original statusline.
+    if (sessionId && config.isEnabled()) {
       const bridge = require('./bridge');
       const transcript = require('./transcript');
       const key = config.bridgeKey('claude', sessionId);

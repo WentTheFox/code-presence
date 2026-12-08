@@ -180,6 +180,25 @@ function getImageMode() {
   return presenceConfig.images === 'model' ? 'model' : 'client';
 }
 
+// Rich presence can be switched off while another app owns Discord (for example while
+// testing a second RPC app), without uninstalling: `code-presence off` sets the flag and
+// `code-presence on` clears it. The env var keeps a single session silent instead.
+function isEnabled() {
+  if (process.env.CODE_PRESENCE_DISABLE === '1') return false;
+  return getPresenceConfig().enabled !== false;
+}
+
+// Writes only the current config file, so legacy keys stay where they are.
+function setEnabled(enabled) {
+  const current = readJson(PRESENCE_CONFIG_PATH) || {};
+  if (enabled) {
+    delete current.enabled;
+  } else {
+    current.enabled = false;
+  }
+  savePresenceConfig(current);
+}
+
 // On the legacy Claude-only application, the OpenCode asset does not exist yet, so fall
 // back to the Claude logo instead of sending an unknown image key.
 function clientImageKey(client) {
@@ -226,5 +245,7 @@ module.exports = {
   savePresenceConfig,
   getOriginalStatusline,
   getImageMode,
+  isEnabled,
+  setEnabled,
   clientImageKey,
 };
