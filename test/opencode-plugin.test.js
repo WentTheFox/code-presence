@@ -1,3 +1,4 @@
+require('./isolate');
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
@@ -21,17 +22,20 @@ test('generated plugin points at this package and Node', () => {
 });
 
 test('module eviction never leaves the package directory', () => {
-  assert.strictEqual(isWithinRoot('D:\\repo\\src', 'D:\\repo\\src\\opencode\\plugin.js'), true);
-  assert.strictEqual(isWithinRoot('D:\\repo\\src', 'D:\\repo\\src-old\\plugin.js'), false);
-  assert.strictEqual(isWithinRoot('/repo/src', '/repo/src/plugin.js'), true);
-  assert.strictEqual(isWithinRoot('/repo/src', '/repo/src-old/plugin.js'), false);
+  // The path flavour has to be passed explicitly: on Linux `path.isAbsolute('D:\\repo')` is
+  // false, which made these Windows cases fail on CI even though they matter on Windows.
+  const { win32, posix } = path;
+  assert.strictEqual(isWithinRoot('D:\\repo\\src', 'D:\\repo\\src\\opencode\\plugin.js', win32), true);
+  assert.strictEqual(isWithinRoot('D:\\repo\\src', 'D:\\repo\\src-old\\plugin.js', win32), false);
+  assert.strictEqual(isWithinRoot('/repo/src', '/repo/src/plugin.js', posix), true);
+  assert.strictEqual(isWithinRoot('/repo/src', '/repo/src-old/plugin.js', posix), false);
   // Different Windows drives make path.relative return an absolute path.
   assert.strictEqual(
-    isWithinRoot('D:\\repo\\src', 'C:\\Users\\x\\.config\\opencode\\node_modules\\effect\\index.js', path.win32),
+    isWithinRoot('D:\\repo\\src', 'C:\\Users\\x\\.config\\opencode\\node_modules\\effect\\index.js', win32),
     false,
   );
   assert.strictEqual(
-    isWithinRoot('D:\\repo\\src', 'B:\\~BUN\\root\\chunk-v51vd8ab.js', path.win32),
+    isWithinRoot('D:\\repo\\src', 'B:\\~BUN\\root\\chunk-v51vd8ab.js', win32),
     false,
   );
 });
