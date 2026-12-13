@@ -51,6 +51,53 @@ test('a missing or unreadable transcript yields null', () => {
   assert.strictEqual(sessionStart(transcript([JSON.stringify({ type: 'mode' })])), null);
 });
 
+test('reopening after more than a day idle starts a new sitting', () => {
+  const file = transcript([
+    event('2026-12-06T17:59:21.000Z'),
+    event('2026-12-06T20:00:00.000Z'),
+    event('2026-12-13T05:57:33.000Z'),
+    event('2026-12-13T06:30:00.000Z'),
+  ]);
+  assert.strictEqual(sessionStart(file), Date.parse('2026-12-13T05:57:33.000Z'));
+});
+
+test('an overnight gap keeps the original start', () => {
+  const file = transcript([
+    event('2026-12-06T17:59:21.000Z'),
+    event('2026-12-07T08:00:00.000Z'),
+    event('2026-12-07T09:00:00.000Z'),
+  ]);
+  assert.strictEqual(sessionStart(file), Date.parse('2026-12-06T17:59:21.000Z'));
+});
+
+test('a continuous session spanning days keeps the original start', () => {
+  const start = Date.parse('2026-12-06T17:59:21.000Z');
+  const lines = [];
+  for (let hours = 0; hours <= 72; hours += 12) {
+    lines.push(event(new Date(start + hours * 3600_000).toISOString()));
+  }
+  assert.strictEqual(sessionStart(transcript(lines)), start);
+});
+
+test('an old recorded start echoing creation is corrected to the current sitting', () => {
+  const created = Date.parse('2026-12-06T17:59:21.000Z');
+  const file = transcript([
+    event('2026-12-06T17:59:21.000Z'),
+    event('2026-12-06T20:00:00.000Z'),
+    event('2026-12-13T05:57:33.000Z'),
+  ]);
+  assert.strictEqual(resolveStart(created, file), Date.parse('2026-12-13T05:57:33.000Z'));
+
+  // A genuine continuous long sitting revalidates to the same start.
+  const continuous = transcript([
+    event('2026-12-06T17:59:21.000Z'),
+    event('2026-12-07T08:00:00.000Z'),
+    event('2026-12-08T08:00:00.000Z'),
+    event('2026-12-09T08:00:00.000Z'),
+  ]);
+  assert.strictEqual(resolveStart(created, continuous), created);
+});
+
 test('a recorded start wins and is normalised to milliseconds', () => {
   const file = transcript([event('2026-12-07T17:02:34.929Z')]);
   assert.strictEqual(resolveStart(1_800_000_000_000, file), 1_800_000_000_000);

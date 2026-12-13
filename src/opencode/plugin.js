@@ -49,6 +49,8 @@ function tokenPair(tokens) {
   return { in: input, out: output, total: input + output };
 }
 
+const toMs = (t) => (t ? (t < 1e12 ? t * 1000 : t) : null);
+
 function prettyModel(id) {
   return String(id || '')
     .split(/[/:_-]+/)
@@ -230,6 +232,23 @@ class OpenCodePresence {
     return promise;
   }
 
+  // When the current sitting started. A session created long ago but reopened now
+  // counts from the reopening, not its creation; a fresh bridge file records when
+  // this sitting began (activity() writes it before the first refresh, and an
+  // earlier plugin instance before a reload). A lingering file from a dead daemon
+  // is stale by its timestamp and must not resurrect the old start.
+  sittingStart(sessionID, created) {
+    const now = Date.now();
+    if (now - created <= config.RESUME_GAP_MS) return created;
+    const recorded = bridge.read(this.key(sessionID));
+    const recordedStart = toMs(recorded?.session_start);
+    const recordedAt = toMs(recorded?.timestamp) || toMs(recorded?.activity?.updated_at);
+    // `recordedStart > created`: a bridge file still echoing the creation time (written
+    // by an older plugin version) is not a recorded sitting.
+    if (recordedStart > created && recordedAt && now - recordedAt <= config.RESUME_GAP_MS) return recordedStart;
+    return now;
+  }
+
   // session.get can fail while OpenCode reloads plugins, and OpenCode 2.4.4 fails here
   // for every session (fixed in 2.4.5). Log the first failure per session and message
   // so it stays diagnosable without flooding the log on every tool call.
@@ -267,7 +286,8 @@ class OpenCodePresence {
       : detectWorkspace(cwd);
     const model = await this.resolveModel(info.model, cwd);
     if (this.ignored.has(sessionID)) return;
-    const start = info.time?.created || previous.start || Date.now();
+    const created = info.time?.created || previous.start || Date.now();
+    const start = previous.start || this.sittingStart(sessionID, created);
     const tokens = tokenPair(info.tokens);
 
     const record = {

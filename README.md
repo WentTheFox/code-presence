@@ -85,7 +85,9 @@ OpenCode it uses the model name from OpenCode's model list.
 
 Elapsed time counts from the start of the conversation, read from Claude Code's
 own transcript. Auto-compaction, `--resume` and idle periods therefore don't
-restart the timer.
+restart the timer. Reopening a conversation after more than a day idle does:
+that sitting counts from the reopening, so a session resumed after several
+days does not show its full age since creation.
 
 The token count is what the client processed: input, output, reasoning and cache
 writes. OpenCode's cache *reads* are left out, because a cached prefix is re-read

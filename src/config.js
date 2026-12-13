@@ -103,6 +103,10 @@ const ORPHAN_TIMEOUT_MS = 600_000;
 const WATCH_INTERVAL_MS = 1500;
 const STDIN_TIMEOUT_MS = 3000;
 const SYNC_INTERVAL_MS = 15_000;
+// Resuming a session after this long idle counts as a new sitting for the elapsed
+// timer. Compaction, breaks and overnight keep counting from the original start,
+// but a conversation reopened days later does not pin the timer at its creation age.
+const RESUME_GAP_MS = 24 * 60 * 60 * 1000;
 
 function sanitizeSessionId(sessionId) {
   return String(sessionId).replace(/[^A-Za-z0-9_.-]/g, '_');
@@ -235,6 +239,7 @@ module.exports = {
   WATCH_INTERVAL_MS,
   STDIN_TIMEOUT_MS,
   SYNC_INTERVAL_MS,
+  RESUME_GAP_MS,
   sanitizeSessionId,
   bridgeKey,
   bridgePath,

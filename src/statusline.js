@@ -37,10 +37,9 @@ async function main() {
 
       // The statusline also runs after an idle cleanup removed the bridge file. Restoring the
       // start here keeps the elapsed timer right when the next event is a render, not a hook.
-      if (!bridge.read(key)?.session_start) {
-        const start = transcript.sessionStart(input.transcript_path);
-        if (start) bridgeData.session_start = start;
-      }
+      const recorded = bridge.read(key)?.session_start;
+      const start = transcript.resolveStart(recorded, input.transcript_path);
+      if (start && start !== recorded) bridgeData.session_start = start;
 
       // Model info
       const modelId = input.model?.id || '';

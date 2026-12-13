@@ -181,6 +181,84 @@ test('writes the shared bridge format for an OpenCode session', async () => {
   }
 });
 
+test('a session created days ago counts from being reopened, not its creation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'code-presence-resumed-'));
+  const sessionID = `test-${crypto.randomUUID()}`;
+  const key = config.bridgeKey('opencode', sessionID);
+  const originalEnsureDaemon = bridge.ensureDaemon;
+  bridge.ensureDaemon = () => {};
+  try {
+    const created = Date.now() - 5 * 24 * 3600_000;
+    const ctx = fakeContext(dir, { time: { created, updated: Date.now() } });
+    const presence = new OpenCodePresence(ctx, { nodePath: 'node' });
+    const before = Date.now();
+    await presence.refresh(sessionID, { force: true });
+    const data = bridge.read(key);
+    assert.ok(data.session_start >= before - 1000 && data.session_start <= Date.now() + 1000,
+      `session_start ${data.session_start} should be ~now, not created ${created}`);
+  } finally {
+    bridge.ensureDaemon = originalEnsureDaemon;
+    bridge.remove(key);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a fresh bridge sitting survives, stale or echoed ones do not', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'code-presence-sitting-'));
+  const originalEnsureDaemon = bridge.ensureDaemon;
+  bridge.ensureDaemon = () => {};
+  try {
+    const created = Date.now() - 5 * 24 * 3600_000;
+
+    // Reloaded plugin, sitting recorded an hour ago: keep it.
+    const freshID = `test-${crypto.randomUUID()}`;
+    const freshKey = config.bridgeKey('opencode', freshID);
+    const sitting = Date.now() - 3600_000;
+    bridge.write(freshKey, {
+      session_id: freshID, client: 'opencode',
+      session_start: sitting, timestamp: Math.floor(Date.now() / 1000),
+    });
+    const fresh = new OpenCodePresence(fakeContext(dir, { time: { created, updated: Date.now() } }), { nodePath: 'node' });
+    await fresh.refresh(freshID, { force: true });
+    assert.strictEqual(bridge.read(freshKey).session_start, sitting);
+    bridge.remove(freshKey);
+
+    // Lingering file from a dead daemon, timestamp days old: ignore it.
+    const staleID = `test-${crypto.randomUUID()}`;
+    const staleKey = config.bridgeKey('opencode', staleID);
+    bridge.write(staleKey, {
+      session_id: staleID, client: 'opencode',
+      session_start: created, timestamp: Math.floor(created / 1000),
+    });
+    const stale = new OpenCodePresence(fakeContext(dir, { time: { created, updated: Date.now() } }), { nodePath: 'node' });
+    const before = Date.now();
+    await stale.refresh(staleID, { force: true });
+    const data = bridge.read(staleKey);
+    assert.ok(data.session_start >= before - 1000 && data.session_start <= Date.now() + 1000,
+      `session_start ${data.session_start} should be ~now, not stale ${created}`);
+    bridge.remove(staleKey);
+
+    // Bridge still echoing the creation time with a fresh timestamp (written by an
+    // older plugin version): not a recorded sitting, so the timer restarts now.
+    const echoedID = `test-${crypto.randomUUID()}`;
+    const echoedKey = config.bridgeKey('opencode', echoedID);
+    bridge.write(echoedKey, {
+      session_id: echoedID, client: 'opencode',
+      session_start: created, timestamp: Math.floor(Date.now() / 1000),
+    });
+    const echoed = new OpenCodePresence(fakeContext(dir, { time: { created, updated: Date.now() } }), { nodePath: 'node' });
+    const echoedBefore = Date.now();
+    await echoed.refresh(echoedID, { force: true });
+    const echoedData = bridge.read(echoedKey);
+    assert.ok(echoedData.session_start >= echoedBefore - 1000 && echoedData.session_start <= Date.now() + 1000,
+      `session_start ${echoedData.session_start} should be ~now, not echoed ${created}`);
+    bridge.remove(echoedKey);
+  } finally {
+    bridge.ensureDaemon = originalEnsureDaemon;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('subagent child sessions do not get their own presence', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'code-presence-child-'));
   const sessionID = `test-child-${crypto.randomUUID()}`;
