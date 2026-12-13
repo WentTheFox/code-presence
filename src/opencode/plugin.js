@@ -203,6 +203,7 @@ class OpenCodePresence {
       data.model_id = known.modelId;
       data.model_provider = known.modelProvider;
     }
+    if (known.baseline) data.tokens_baseline = known.baseline;
     bridge.write(this.key(sessionID), data);
     bridge.ensureDaemon(this.key(sessionID), known.cwd, { nodePath: this.nodePath });
   }
@@ -249,6 +250,21 @@ class OpenCodePresence {
     return now;
   }
 
+  // Cumulative tokens at the sitting's start, so the daemon can subtract them and
+  // count tokens from the same point as the elapsed timer. A sitting that begins
+  // at creation baselines at zero; a reopened one at the cumulative total seen by
+  // this first refresh (the prompt hook refreshes before the turn runs, so this
+  // is the pre-turn total). A baseline recorded by an earlier instance is kept.
+  sittingBaseline(sessionID, createdAt, start, tokens) {
+    if (!tokens) return null;
+    if (createdAt && start === createdAt) return { in: 0, out: 0 };
+    const recorded = bridge.read(this.key(sessionID));
+    if (recorded?.tokens_baseline && toMs(recorded.session_start) === start) {
+      return { in: recorded.tokens_baseline.in || 0, out: recorded.tokens_baseline.out || 0 };
+    }
+    return { in: tokens.in || 0, out: tokens.out || 0 };
+  }
+
   // session.get can fail while OpenCode reloads plugins, and OpenCode 2.4.4 fails here
   // for every session (fixed in 2.4.5). Log the first failure per session and message
   // so it stays diagnosable without flooding the log on every tool call.
@@ -286,14 +302,17 @@ class OpenCodePresence {
       : detectWorkspace(cwd);
     const model = await this.resolveModel(info.model, cwd);
     if (this.ignored.has(sessionID)) return;
-    const created = info.time?.created || previous.start || Date.now();
+    const createdAt = info.time?.created || null;
+    const created = createdAt || previous.start || Date.now();
     const start = previous.start || this.sittingStart(sessionID, created);
     const tokens = tokenPair(info.tokens);
+    const baseline = previous.baseline || this.sittingBaseline(sessionID, createdAt, start, tokens);
 
     const record = {
       cwd,
       workspace,
       start,
+      baseline,
       model: model.model,
       modelId: model.modelId,
       modelProvider: model.modelProvider,
@@ -314,6 +333,7 @@ class OpenCodePresence {
       data.model_provider = model.modelProvider;
     }
     if (tokens) data.tokens = tokens;
+    if (baseline) data.tokens_baseline = baseline;
 
     if (this.ignored.has(sessionID) || !config.isEnabled()) return;
     bridge.write(this.key(sessionID), data);

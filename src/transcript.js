@@ -125,13 +125,21 @@ function sittingTimestamp(transcriptPath, first) {
 
 // Start of the current sitting: the conversation's first timestamp, unless it was
 // reopened after a long idle, in which case the first entry after that gap.
-function sessionStart(transcriptPath) {
+// `resumed` says whether this sitting began after such a gap, which is how the
+// statusline knows to baseline token counts at the reopening (see statusline.js).
+function sittingInfo(transcriptPath) {
   if (!transcriptPath) return null;
   const first = firstTimestamp(transcriptPath);
   if (first === null) return null;
   const last = lastTimestamp(transcriptPath);
-  if (last === null || last - first <= config.RESUME_GAP_MS) return first;
-  return sittingTimestamp(transcriptPath, first);
+  const start = last === null || last - first <= config.RESUME_GAP_MS
+    ? first
+    : sittingTimestamp(transcriptPath, first);
+  return { start, first, resumed: start > first };
+}
+
+function sessionStart(transcriptPath) {
+  return sittingInfo(transcriptPath)?.start ?? null;
 }
 
 // A recent recorded start is trusted without a transcript read. An older one is
@@ -145,4 +153,4 @@ function resolveStart(recorded, transcriptPath) {
   return sessionStart(transcriptPath) ?? recordedMs;
 }
 
-module.exports = { sessionStart, resolveStart };
+module.exports = { sessionStart, resolveStart, sittingInfo };

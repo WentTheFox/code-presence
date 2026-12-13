@@ -84,6 +84,28 @@ test('combined presence counts machines and is order independent', () => {
   assert.strictEqual(buildPresence([[]]), null);
 });
 
+test('tokens count from the sitting start, clamped at zero', () => {
+  const resumed = summarize({
+    client: 'opencode',
+    workspace: { project: 'app', dir: '/home/me/app' },
+    activity: { status: 'coding', updated_at: 10 },
+    tokens: { in: 5000, out: 2000 },
+    tokens_baseline: { in: 3000, out: 1000 },
+    session_start: 1_800_000_000_000,
+  }, { visible: true });
+  assert.strictEqual(resumed.tokensIn, 2000);
+  assert.strictEqual(resumed.tokensOut, 1000);
+  assert.strictEqual(buildPresence([[resumed]]).state, '3.0k tokens | OpenCode');
+
+  const clamped = summarize({
+    workspace: { project: 'app', dir: '/home/me/app' },
+    tokens: { in: 10, out: 5 },
+    tokens_baseline: { in: 9999, out: 9999 },
+  }, { visible: true });
+  assert.strictEqual(clamped.tokensIn, 0);
+  assert.strictEqual(clamped.tokensOut, 0);
+});
+
 test('Claude and OpenCode sessions share one presence and one count', () => {
   const claude = summarize({
     client: 'claude',

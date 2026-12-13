@@ -37,7 +37,8 @@ async function main() {
 
       // The statusline also runs after an idle cleanup removed the bridge file. Restoring the
       // start here keeps the elapsed timer right when the next event is a render, not a hook.
-      const recorded = bridge.read(key)?.session_start;
+      const existing = bridge.read(key) || {};
+      const recorded = existing.session_start;
       const start = transcript.resolveStart(recorded, input.transcript_path);
       if (start && start !== recorded) bridgeData.session_start = start;
 
@@ -59,6 +60,23 @@ async function main() {
           total: tokensIn + tokensOut,
         };
         bridgeData.context_remaining_pct = input.context_window.remaining_percentage;
+
+        // Tokens count from the sitting's start, like the elapsed timer: the baseline
+        // is the cumulative total when this sitting began. One already recorded for
+        // this start stands (bridge.write merges, so omitting it keeps it); otherwise
+        // a sitting born with the conversation baselines at zero and a resumed one
+        // at the current total. After an idle cleanup dropped the bridge file, the
+        // transcript still says which case this is, so tokens recover correctly.
+        const baselineForStart = start && existing.tokens_baseline
+          && (existing.session_start === start || existing.session_start === Math.floor(start / 1000));
+        if (!baselineForStart) {
+          const info = transcript.sittingInfo(input.transcript_path);
+          if (info) {
+            bridgeData.tokens_baseline = info.resumed
+              ? { in: tokensIn, out: tokensOut }
+              : { in: 0, out: 0 };
+          }
+        }
       }
 
       bridge.write(key, bridgeData);

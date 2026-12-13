@@ -105,8 +105,11 @@ async function summary(session) {
   const data = summarize(current, { visible, repoUrl });
 
   if (usage) {
-    data.tokensIn = Math.max(data.tokensIn, usage.tokens.in);
-    data.tokensOut = Math.max(data.tokensOut, usage.tokens.out);
+    // The database totals are cumulative over the whole conversation, like the
+    // bridge's, so baseline them to this sitting before merging (see presence.js).
+    const baseline = session.tokens_baseline || {};
+    data.tokensIn = Math.max(data.tokensIn, Math.max(0, usage.tokens.in - (baseline.in || 0)));
+    data.tokensOut = Math.max(data.tokensOut, Math.max(0, usage.tokens.out - (baseline.out || 0)));
     if (!data.model && usage.model) {
       data.model = usage.model;
       data.modelFamily = modelFamily({

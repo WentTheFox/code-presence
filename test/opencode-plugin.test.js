@@ -217,10 +217,12 @@ test('a fresh bridge sitting survives, stale or echoed ones do not', async () =>
     bridge.write(freshKey, {
       session_id: freshID, client: 'opencode',
       session_start: sitting, timestamp: Math.floor(Date.now() / 1000),
+      tokens_baseline: { in: 7, out: 3 },
     });
     const fresh = new OpenCodePresence(fakeContext(dir, { time: { created, updated: Date.now() } }), { nodePath: 'node' });
     await fresh.refresh(freshID, { force: true });
     assert.strictEqual(bridge.read(freshKey).session_start, sitting);
+    assert.deepStrictEqual(bridge.read(freshKey).tokens_baseline, { in: 7, out: 3 });
     bridge.remove(freshKey);
 
     // Lingering file from a dead daemon, timestamp days old: ignore it.
@@ -255,6 +257,41 @@ test('a fresh bridge sitting survives, stale or echoed ones do not', async () =>
     bridge.remove(echoedKey);
   } finally {
     bridge.ensureDaemon = originalEnsureDaemon;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a resumed session baselines tokens at the reopening and keeps them', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'code-presence-baseline-'));
+  const sessionID = `test-${crypto.randomUUID()}`;
+  const key = config.bridgeKey('opencode', sessionID);
+  const originalEnsureDaemon = bridge.ensureDaemon;
+  bridge.ensureDaemon = () => {};
+  try {
+    const created = Date.now() - 5 * 24 * 3600_000;
+    const ctx = fakeContext(dir, { time: { created, updated: Date.now() } });
+    const presence = new OpenCodePresence(ctx, { nodePath: 'node' });
+    presence.onPrompt({ sessionID });
+    await presence.refresh(sessionID, { force: true });
+
+    let data = bridge.read(key);
+    assert.deepStrictEqual(data.tokens_baseline, { in: 102, out: 25 });
+
+    // Later refreshes see larger cumulative totals; the baseline does not move.
+    ctx.session.get = async () => ({
+      id: sessionID,
+      location: { directory: dir },
+      model: { id: 'deepseek-v4', providerID: 'opencode' },
+      tokens: { input: 5000, output: 900, reasoning: 100, cache: { read: 0, write: 0 } },
+      time: { created, updated: Date.now() },
+    });
+    await presence.refresh(sessionID, { force: true });
+    data = bridge.read(key);
+    assert.deepStrictEqual(data.tokens, { in: 5000, out: 1000, total: 6000 });
+    assert.deepStrictEqual(data.tokens_baseline, { in: 102, out: 25 });
+  } finally {
+    bridge.ensureDaemon = originalEnsureDaemon;
+    bridge.remove(key);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

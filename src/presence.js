@@ -59,10 +59,23 @@ function activityToSmallText(session) {
 
 const toMs = (t) => (t < 1e12 ? t * 1000 : t);
 
+// Tokens counted from the same point as the elapsed timer: bridge `tokens` are the
+// client's cumulative total for the whole conversation, and `tokens_baseline` is
+// that total at the start of the current sitting, so the sitting's own tokens are
+// the difference. No baseline (first sitting, older reporters) counts from zero.
+function sittingTokens(session) {
+  const baseline = session?.tokens_baseline || {};
+  return {
+    in: Math.max(0, (session?.tokens?.in || 0) - (baseline.in || 0)),
+    out: Math.max(0, (session?.tokens?.out || 0) - (baseline.out || 0)),
+  };
+}
+
 // The only fields that are rendered, and the only ones ever sent to a server.
 // A hidden project (visible = false) also drops the activity detail, which can name files.
 function summarize(session, { visible, repoUrl } = {}) {
   const project = (visible && session.workspace?.project) || null;
+  const tokens = sittingTokens(session);
   return {
     client: clientOf(session),
     project,
@@ -70,8 +83,8 @@ function summarize(session, { visible, repoUrl } = {}) {
     model: session.model || null,
     modelFamily: modelFamily(session),
     version: session.version || null,
-    tokensIn: session.tokens?.in || 0,
-    tokensOut: session.tokens?.out || 0,
+    tokensIn: tokens.in,
+    tokensOut: tokens.out,
     start: session.session_start ? toMs(session.session_start) : null,
     updated: session.activity?.updated_at || session.timestamp || 0,
     status: session.activity?.status || null,
@@ -145,5 +158,6 @@ module.exports = {
   clientLabel,
   modelFamily,
   summarize,
+  sittingTokens,
   buildPresence,
 };

@@ -92,7 +92,8 @@ days does not show its full age since creation.
 The token count is what the client processed: input, output, reasoning and cache
 writes. OpenCode's cache *reads* are left out, because a cached prefix is re-read
 on every turn and would otherwise make a long session show hundreds of millions
-of tokens.
+of tokens. Like the elapsed timer, it counts from the start of the current
+sitting, so reopening a conversation after more than a day idle resets both.
 
 ### Images
 

@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { sessionStart, resolveStart } = require('../src/transcript');
+const { sessionStart, resolveStart, sittingInfo } = require('../src/transcript');
 
 function transcript(lines) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'code-presence-transcript-'));
@@ -96,6 +96,29 @@ test('an old recorded start echoing creation is corrected to the current sitting
     event('2026-12-09T08:00:00.000Z'),
   ]);
   assert.strictEqual(resolveStart(created, continuous), created);
+});
+
+test('sittingInfo reports whether the sitting resumed after a long gap', () => {
+  const resumed = transcript([
+    event('2026-12-06T17:59:21.000Z'),
+    event('2026-12-13T05:57:33.000Z'),
+  ]);
+  assert.deepStrictEqual(sittingInfo(resumed), {
+    start: Date.parse('2026-12-13T05:57:33.000Z'),
+    first: Date.parse('2026-12-06T17:59:21.000Z'),
+    resumed: true,
+  });
+
+  const continuous = transcript([
+    event('2026-12-06T17:59:21.000Z'),
+    event('2026-12-07T08:00:00.000Z'),
+  ]);
+  assert.deepStrictEqual(sittingInfo(continuous), {
+    start: Date.parse('2026-12-06T17:59:21.000Z'),
+    first: Date.parse('2026-12-06T17:59:21.000Z'),
+    resumed: false,
+  });
+  assert.strictEqual(sittingInfo(null), null);
 });
 
 test('a recorded start wins and is normalised to milliseconds', () => {

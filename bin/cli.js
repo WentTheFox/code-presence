@@ -53,7 +53,7 @@ function showStatus() {
   const path = require('path');
   const config = require('../src/config');
   const opencode = require('../src/opencode/install');
-  const { clientLabel } = require('../src/presence');
+  const { clientLabel, sittingTokens } = require('../src/presence');
   const { readUsage } = require('../src/opencode/usage');
 
   console.log(`${config.APP_NAME} status\n`);
@@ -115,9 +115,10 @@ function showStatus() {
 
         console.log(`\n  [${clientLabel(data.client)}] ${project} | ${model || 'unknown'} | ${status}`);
         if (tokens) {
-          console.log(`    Tokens: ${tokens.in} in / ${tokens.out} out`);
-          totalTokensIn += tokens.in || 0;
-          totalTokensOut += tokens.out || 0;
+          const sitting = sittingTokens({ ...data, tokens });
+          console.log(`    Tokens: ${sitting.in} in / ${sitting.out} out`);
+          totalTokensIn += sitting.in;
+          totalTokensOut += sitting.out;
         }
       } catch {}
     }
